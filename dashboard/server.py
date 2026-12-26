@@ -22,10 +22,12 @@ desk = Desk()
 
 
 class Handler(BaseHTTPRequestHandler):
-    def _send(self, status, body, content_type="application/json"):
+    def _send(self, status, body, content_type="application/json", extra_headers=()):
         data = body if isinstance(body, bytes) else body.encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", content_type + "; charset=utf-8")
+        for name, value in extra_headers:
+            self.send_header(name, value)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
@@ -53,6 +55,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, PAGE.read_bytes(), "text/html")
         if self.path == "/api/state":
             return self._json(200, desk.state())
+        if self.path == "/api/history.csv":
+            return self._send(
+                200, desk.csv_text(), "text/csv",
+                [("Content-Disposition", 'attachment; filename="decision-history.csv"')],
+            )
         self._json(404, {"error": "Not found."})
 
     def do_POST(self):

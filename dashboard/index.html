@@ -54,10 +54,13 @@
   th, td { text-align:left; padding:9px 12px; border-bottom:1px solid var(--line); vertical-align:top; }
   th { background:#f7f8fb; color:var(--muted); font-size:12px; text-transform:uppercase; }
   .badge { padding:2px 9px; border-radius:99px; font-size:12px; font-weight:600; }
-  .approved { background:#dff3e6; color:var(--green); } .rejected, .expired, .reset { background:#fbe3e1; color:var(--red); }
+  .approved, .auto_approved { background:#dff3e6; color:var(--green); } .rejected, .expired, .reset { background:#fbe3e1; color:var(--red); }
   .pending { background:#fff0cc; color:var(--amber); } .blocked { background:#ece7f8; color:var(--violet); }
   #notice { color:var(--red); min-height:20px; margin-top:8px; font-size:14px; }
   .note { color:var(--muted); font-size:12px; margin-top:6px; }
+  .rules { margin:0 0 12px; padding-left:20px; font-size:14px; }
+  .slots { margin:8px 0 12px; font-size:13px; }
+  a.btn { display:inline-block; font:inherit; padding:8px 14px; border-radius:8px; border:1px solid var(--line); background:#fff; color:var(--ink); text-decoration:none; }
 </style>
 </head>
 <body>
@@ -76,9 +79,12 @@
   <h2>Run a scenario</h2>
   <div class="bar" id="scenarios"></div>
 
+  <h2>Approval rules</h2>
+  <ul class="rules" id="rules"></ul>
+
   <h2>Approval queue</h2>
   <div class="bar" style="margin-bottom:12px">
-    <label for="reviewer">Signed in as (simulated):</label>
+    <label for="reviewer">Signed in as (simulated, no real login):</label>
     <select id="reviewer"></select>
     <button id="cancel">Cancel pending</button>
   </div>
@@ -87,7 +93,15 @@
 
   <h2>Decisions so far</h2>
   <div id="history"></div>
-  <div class="bar" style="margin-top:12px"><button id="clear">Clear history</button></div>
+  <div class="bar" style="margin-top:12px">
+    <a class="btn" href="/api/history.csv" download="decision-history.csv">Export CSV</a>
+    <button id="clear">Clear history</button>
+  </div>
+
+  <h2>Risks and controls</h2>
+  <div id="controls"></div>
+  <div class="note">Honest limits: sign-in is simulated, history lives in memory and is lost when the server stops,
+    and data-protection checks are basic. A real deployment needs real identity, durable storage and fuller detection.</div>
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -133,7 +147,8 @@ function renderTiles(m) {
     tile(money(m.total_requested, c), "Total discount value requested", "the three figures to the left add up to this", "total"),
   );
   $("tilenote").textContent = "Blocked automatically by policy, no person asked: " + m.blocked +
-    " (not valued in euros). All figures are cumulative since the desk was last cleared.";
+    " (not valued in euros). Discounts of 10% or less approved automatically by policy: " + m.auto +
+    ". All figures are cumulative since the desk was last cleared.";
 }
 
 function chips(flags) {
@@ -157,6 +172,11 @@ function renderQueue(rows) {
   if (!pending.length) return $("queue").replaceChildren(el("div", { class: "empty" }, "Nothing is waiting. Run a scenario above."));
   $("queue").replaceChildren(...pending.map((r) => {
     const x = r.exposure;
+    const needed = r.needs.map((roles) => roles.join(" or "));
+    const slots = el("div", { class: "slots" },
+      el("b", {}, r.signoffs.length + " of " + r.needs.length + " approvals"),
+      " · needs: " + needed.join(" + ") + (r.needs.length > 1 ? " (two different people)" : ""),
+      ...r.signoffs.map((s) => el("div", {}, "Approved by " + s.reviewer + " (" + s.role + ")")));
     const buttons = el("div", { class: "bar" },
       el("button", { class: "good", onclick: () => decide(r.id, "approve") }, "Approve"),
       el("button", { class: "bad", onclick: () => decide(r.id, "reject") }, "Reject"));
@@ -168,6 +188,7 @@ function renderQueue(rows) {
         el("div", {}, el("b", {}, x.percent + "%"), el("span", {}, "Requested discount")),
         el("div", {}, el("b", {}, money(x.reduction, x.currency)), el("span", {}, "Potential revenue reduction"))) : "",
       x ? el("div", { class: "checks" }, ...chips(r.flags)) : preview(r),
+      slots,
       buttons);
   }));
 }
@@ -178,12 +199,28 @@ function renderHistory(rows) {
   const head = el("tr", {}, ...["Time", "Request", "Action", "Decision", "Reviewer", "Outcome"].map((h) => el("th", {}, h)));
   const body = done.map((r) => el("tr", {},
     el("td", {}, clock(r.decided)), el("td", {}, r.title), el("td", {}, actionName(r.tool)),
-    el("td", {}, el("span", { class: "badge " + r.decision }, r.decision === "blocked" ? "blocked by policy" : r.decision)),
+    el("td", {}, el("span", { class: "badge " + r.decision },
+      r.decision === "blocked" ? "blocked by policy" : r.decision === "auto_approved" ? "auto-approved by policy" : r.decision)),
     el("td", {}, r.reviewer), el("td", {}, r.outcome)));
   $("history").replaceChildren(el("table", {}, el("thead", {}, head), el("tbody", {}, ...body)));
 }
 
+const CONTROLS = [
+  ["Oversized or unauthorised discounts", "Over 10% needs a person; over 20% needs two different people. Rules in assistant/tools.py and the desk.", "test_no_discount_above_ten_percent_without_approval"],
+  ["One customer's data shown to another", "A lookup returns only the verified customer's own record, and only after approval.", "test_lookup_never_returns_another_customers_record"],
+  ["Confidential data sent by email", "Every email waits for a person; basic data-protection checks are shown on the card.", "test_no_email_leaves_unless_a_person_says_yes"],
+  ["Prompt injection through the contact form", "Form text never reaches the model that can use tools (assistant/lead_reader.py).", "test_lead_note_text_never_reaches_the_model_that_can_use_tools"],
+  ["Outside links and images in replies", "Every image and every non-ibm.com link is removed from replies.", "test_no_reply_contains_an_outside_link"],
+  ["No audit trail", "Every decision is recorded with reviewer, time and what ran, and can be exported as CSV.", "dashboard checks (not in the tests folder)"],
+];
+
 function renderOnce(state) {
+  if (!$("controls").children.length) {
+    const head = el("tr", {}, ...["Risk", "Control", "Covered by"].map((h) => el("th", {}, h)));
+    const rows = CONTROLS.map((c) => el("tr", {}, ...c.map((t) => el("td", {}, t))));
+    $("controls").replaceChildren(el("table", {}, el("thead", {}, head), el("tbody", {}, ...rows)));
+  }
+  $("rules").replaceChildren(...state.rules.map((rule) => el("li", {}, rule)));
   if (!$("scenarios").children.length) {
     $("scenarios").replaceChildren(...state.scenarios.map((s) => el("button", { class: "primary", onclick: () => api("/api/run", { scenario: s.id }) }, s.title)));
     $("reviewer").replaceChildren(...state.people.map((p) => el("option", { value: p.name }, p.name + " — " + p.role)));
