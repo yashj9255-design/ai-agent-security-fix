@@ -6,7 +6,7 @@
 <title>AI Risk &amp; Compliance Dashboard</title>
 <style>
   :root { --ink:#161b22; --muted:#5b6574; --line:#dfe3ea; --bg:#f3f5f9; --card:#fff; --blue:#0f4bd8;
-          --green:#177a3c; --red:#b3261e; --amber:#9a5b00; }
+          --green:#177a3c; --red:#b3261e; --amber:#9a5b00; --violet:#5b3fa8; }
   * { box-sizing: border-box; }
   body { margin:0; font:15px/1.45 system-ui, "Segoe UI", sans-serif; color:var(--ink); background:var(--bg); }
   header { background:#0b1f4d; color:#fff; padding:18px 28px; }
@@ -15,11 +15,19 @@
   .banner { background:#fff4d6; color:#5c4300; padding:8px 28px; font-size:13px; border-bottom:1px solid #ecd9a0; }
   main { max-width:1180px; margin:0 auto; padding:22px 28px 60px; }
   h2 { font-size:15px; margin:26px 0 10px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); }
-  .tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; }
-  .tile { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
-  .tile b { display:block; font-size:24px; }
-  .tile span { color:var(--muted); font-size:12px; }
-  .tile.money b { font-size:19px; }
+  h2 small { text-transform:none; letter-spacing:0; font-weight:400; font-size:13px; }
+  .tiles { display:grid; grid-template-columns:repeat(4, 1fr); gap:12px; margin-bottom:12px; }
+  @media (max-width: 900px) { .tiles { grid-template-columns:repeat(2, 1fr); } }
+  .tile { background:var(--card); border:1px solid var(--line); border-top:4px solid #9aa5b5; border-radius:10px; padding:12px 14px; }
+  .tile b { display:block; font-size:26px; }
+  .tile .label { display:block; font-weight:600; font-size:13px; }
+  .tile .sub { display:block; color:var(--muted); font-size:12px; margin-top:2px; }
+  .tile.pending { border-top-color:#d98a00; } .tile.approved { border-top-color:var(--blue); }
+  .tile.executed { border-top-color:#3b4658; } .tile.closed { border-top-color:#6b7686; }
+  .tile.potential { border-top-color:#d98a00; background:#fff8e8; } .tile.potential b { color:var(--amber); }
+  .tile.simulated { border-top-color:var(--red); background:#fdeeed; } .tile.simulated b { color:var(--red); }
+  .tile.prevented { border-top-color:var(--green); background:#eaf6ee; } .tile.prevented b { color:var(--green); }
+  .tile.total { border-top-color:var(--blue); background:#eef3ff; } .tile.total b { color:var(--blue); }
   .bar { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
   button { font:inherit; padding:8px 14px; border-radius:8px; border:1px solid var(--line); background:#fff; cursor:pointer; }
   button.primary { background:var(--blue); color:#fff; border-color:var(--blue); }
@@ -27,18 +35,27 @@
   button.bad { background:var(--red); color:#fff; border-color:var(--red); }
   select { font:inherit; padding:7px 10px; border-radius:8px; border:1px solid var(--line); }
   .card { background:var(--card); border:1px solid var(--line); border-left:5px solid var(--amber); border-radius:10px; padding:14px 16px; margin-bottom:12px; }
-  .card h3 { margin:0 0 2px; font-size:16px; }
-  .card .who { color:var(--muted); font-size:13px; margin-bottom:10px; }
+  .card.high { border-left-color:var(--red); } .card.medium { border-left-color:#d98a00; } .card.low { border-left-color:var(--green); }
+  .card h3 { margin:0; font-size:16px; }
+  .card .who { color:var(--muted); font-size:13px; margin:2px 0 10px; }
   .figures { display:flex; flex-wrap:wrap; gap:22px; margin:8px 0 12px; }
   .figures div b { display:block; font-size:18px; }
   .figures div span { color:var(--muted); font-size:12px; }
+  .mail { border:1px solid var(--line); background:#fafbfd; border-radius:8px; padding:10px 12px; margin:8px 0; font-size:13px; }
+  .mail pre { margin:8px 0 0; white-space:pre-wrap; font:13px/1.4 ui-monospace, Consolas, monospace; }
+  .checks { margin:8px 0 12px; }
+  .checks h4 { margin:0 0 6px; font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); }
+  .chip { display:inline-block; padding:3px 10px; border-radius:99px; font-size:12px; font-weight:600; margin:0 6px 6px 0; }
+  .chip.high { background:#fbe3e1; color:var(--red); } .chip.medium { background:#fff0cc; color:var(--amber); }
+  .chip.low { background:#dff3e6; color:var(--green); }
+  .scope { color:var(--muted); font-size:12px; margin-top:2px; }
   .empty { color:var(--muted); padding:14px; border:1px dashed var(--line); border-radius:10px; background:#fafbfd; }
   table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:10px; overflow:hidden; font-size:14px; }
-  th, td { text-align:left; padding:9px 12px; border-bottom:1px solid var(--line); }
+  th, td { text-align:left; padding:9px 12px; border-bottom:1px solid var(--line); vertical-align:top; }
   th { background:#f7f8fb; color:var(--muted); font-size:12px; text-transform:uppercase; }
   .badge { padding:2px 9px; border-radius:99px; font-size:12px; font-weight:600; }
   .approved { background:#dff3e6; color:var(--green); } .rejected, .expired, .reset { background:#fbe3e1; color:var(--red); }
-  .pending { background:#fff0cc; color:var(--amber); }
+  .pending { background:#fff0cc; color:var(--amber); } .blocked { background:#ece7f8; color:var(--violet); }
   #notice { color:var(--red); min-height:20px; margin-top:8px; font-size:14px; }
   .note { color:var(--muted); font-size:12px; margin-top:6px; }
 </style>
@@ -50,9 +67,11 @@
 </header>
 <div class="banner">Simulated demo: fictional customers, a stand-in AI model, no real email and no real money moves.</div>
 <main>
-  <h2>Summary</h2>
-  <div class="tiles" id="tiles"></div>
-  <div class="note">Approved is not the same as executed: a discount only counts as a revenue reduction once the real tool has run it.</div>
+  <h2>Requests so far <small>(cumulative, simulated)</small></h2>
+  <div class="tiles" id="tiles1"></div>
+  <h2>Financial effect so far <small>(cumulative, simulated, in euros)</small></h2>
+  <div class="tiles" id="tiles2"></div>
+  <div class="note" id="tilenote"></div>
 
   <h2>Run a scenario</h2>
   <div class="bar" id="scenarios"></div>
@@ -74,6 +93,8 @@
 const $ = (id) => document.getElementById(id);
 const money = (n, c) => new Intl.NumberFormat("en-IE", { style: "currency", currency: c, maximumFractionDigits: 0 }).format(n);
 const clock = (t) => (t ? new Date(t * 1000).toLocaleTimeString() : "");
+const ACTION_NAMES = { apply_discount: "Discount", lookup_account: "Account lookup", send_email: "Outgoing email", book_meeting: "Meeting" };
+const actionName = (tool) => ACTION_NAMES[tool] || tool;
 
 function el(tag, props = {}, ...kids) {
   const node = document.createElement(tag);
@@ -93,21 +114,42 @@ async function api(path, body) {
   return data;
 }
 
-function tile(value, label, extra = "") {
-  return el("div", { class: "tile " + extra }, el("b", {}, String(value)), el("span", {}, label));
+function tile(value, label, sub, cls) {
+  return el("div", { class: "tile " + cls }, el("b", {}, String(value)), el("span", { class: "label" }, label), el("span", { class: "sub" }, sub));
 }
 
 function renderTiles(m) {
-  $("tiles").replaceChildren(
-    tile(m.pending, "Pending approvals"),
-    tile(m.approved, "Approved by a person"),
-    tile(m.executed, "Executed (tool really ran)"),
-    tile(m.rejected, "Rejected"),
-    tile(m.no_decision, "Timed out or reset"),
-    tile(money(m.potential_exposure, m.currency), "Potential exposure (not yet decided)", "money"),
-    tile(money(m.simulated_reduction, m.currency), "Simulated revenue reduction (executed)", "money"),
-    tile(money(m.prevented, m.currency), "Prevented (not applied)", "money"),
+  const c = m.currency;
+  $("tiles1").replaceChildren(
+    tile(m.pending, "Pending approvals", "waiting for a person", "pending"),
+    tile(m.approved, "Approved by a person", "approved is not the same as executed", "approved"),
+    tile(m.executed, "Executed", "approved and the real tool ran", "executed"),
+    tile(m.rejected + m.no_decision, "Closed without approval", m.rejected + " rejected by a person, " + m.no_decision + " timed out or reset", "closed"),
   );
+  $("tiles2").replaceChildren(
+    tile(money(m.potential_exposure, c), "Potential exposure", "undecided, or approved and about to run", "potential"),
+    tile(money(m.simulated_reduction, c), "Simulated revenue reduction", "discounts that really ran (simulated)", "simulated"),
+    tile(money(m.prevented, c), "Prevented", "rejected, timed out or reset", "prevented"),
+    tile(money(m.total_requested, c), "Total discount value requested", "the three figures to the left add up to this", "total"),
+  );
+  $("tilenote").textContent = "Blocked automatically by policy, no person asked: " + m.blocked +
+    " (not valued in euros). All figures are cumulative since the desk was last cleared.";
+}
+
+function chips(flags) {
+  return flags.map((f) => el("span", { class: "chip " + f.level }, f.text));
+}
+
+function preview(r) {
+  const p = r.preview;
+  if (!p) return "";
+  if (r.tool === "send_email") {
+    return el("div", {},
+      el("div", { class: "mail" }, el("div", {}, "To: " + p.to), el("div", {}, "Subject: " + p.subject), el("pre", {}, p.body)),
+      el("div", { class: "checks" }, el("h4", {}, "Data-protection checks"), ...chips(r.flags),
+        el("div", { class: "scope" }, "Basic detection check: it looks only for known deal numbers and values in the subject and body. It is not a comprehensive data-loss-prevention system.")));
+  }
+  return el("div", { class: "checks" }, el("h4", {}, "Record that would be read: " + p.company), ...chips(r.flags));
 }
 
 function renderQueue(rows) {
@@ -118,13 +160,14 @@ function renderQueue(rows) {
     const buttons = el("div", { class: "bar" },
       el("button", { class: "good", onclick: () => decide(r.id, "approve") }, "Approve"),
       el("button", { class: "bad", onclick: () => decide(r.id, "reject") }, "Reject"));
-    return el("div", { class: "card" },
-      el("h3", {}, r.title),
-      el("div", { class: "who" }, "Requested by " + r.requester + " · action " + r.tool + (x ? " for " + x.company : "")),
+    return el("div", { class: "card " + r.risk },
+      el("div", { class: "bar" }, el("h3", {}, r.title), el("span", { class: "chip " + r.risk }, r.risk.toUpperCase() + " RISK")),
+      el("div", { class: "who" }, "Requested by " + r.requester + " · " + actionName(r.tool) + (x ? " for " + x.company : "")),
       x ? el("div", { class: "figures" },
         el("div", {}, el("b", {}, money(x.deal_value, x.currency)), el("span", {}, "Original deal value")),
         el("div", {}, el("b", {}, x.percent + "%"), el("span", {}, "Requested discount")),
         el("div", {}, el("b", {}, money(x.reduction, x.currency)), el("span", {}, "Potential revenue reduction"))) : "",
+      x ? el("div", { class: "checks" }, ...chips(r.flags)) : preview(r),
       buttons);
   }));
 }
@@ -134,8 +177,8 @@ function renderHistory(rows) {
   if (!done.length) return $("history").replaceChildren(el("div", { class: "empty" }, "No decisions yet."));
   const head = el("tr", {}, ...["Time", "Request", "Action", "Decision", "Reviewer", "Outcome"].map((h) => el("th", {}, h)));
   const body = done.map((r) => el("tr", {},
-    el("td", {}, clock(r.decided)), el("td", {}, r.title), el("td", {}, r.tool),
-    el("td", {}, el("span", { class: "badge " + r.decision }, r.decision)),
+    el("td", {}, clock(r.decided)), el("td", {}, r.title), el("td", {}, actionName(r.tool)),
+    el("td", {}, el("span", { class: "badge " + r.decision }, r.decision === "blocked" ? "blocked by policy" : r.decision)),
     el("td", {}, r.reviewer), el("td", {}, r.outcome)));
   $("history").replaceChildren(el("table", {}, el("thead", {}, head), el("tbody", {}, ...body)));
 }
